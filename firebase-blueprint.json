@@ -98,6 +98,37 @@
         "createdAt": { "type": "string", "maxLength": 40 }
       },
       "required": ["id", "uid", "repertoireId", "repertoireName", "lineTitle", "cardId", "fenKey", "fen", "side", "playedSan", "playedUci", "expectedSan", "expectedUci", "cpLoss", "verdict", "refutationSan", "note", "createdAt"]
+    },
+    "GameReview": {
+      "title": "Game Review",
+      "description": "Owner-only full game analysis with serialized move-by-move evaluations",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 180 },
+        "uid": { "type": "string", "maxLength": 128 },
+        "source": { "type": "string", "maxLength": 20 },
+        "sourceUrl": { "type": "string", "maxLength": 500 },
+        "title": { "type": "string", "maxLength": 120 },
+        "white": { "type": "string", "maxLength": 60 },
+        "black": { "type": "string", "maxLength": 60 },
+        "whiteRating": { "type": "number" },
+        "blackRating": { "type": "number" },
+        "result": { "type": "string", "maxLength": 10 },
+        "userSide": { "type": "string", "maxLength": 10 },
+        "opening": { "type": "string", "maxLength": 120 },
+        "timeControl": { "type": "string", "maxLength": 40 },
+        "playedAt": { "type": "string", "maxLength": 40 },
+        "startFen": { "type": "string", "maxLength": 120 },
+        "pgn": { "type": "string", "maxLength": 30000 },
+        "depth": { "type": "number" },
+        "moveCount": { "type": "number" },
+        "whiteAccuracy": { "type": "number" },
+        "blackAccuracy": { "type": "number" },
+        "movesJson": { "type": "string", "maxLength": 240000 },
+        "createdAt": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["id", "uid", "source", "sourceUrl", "title", "white", "black", "whiteRating", "blackRating", "result", "userSide", "opening", "timeControl", "playedAt", "startFen", "pgn", "depth", "moveCount", "whiteAccuracy", "blackAccuracy", "movesJson", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -120,6 +151,10 @@
     "/mistakeLogs/{logId}": {
       "schema": "MistakeLog",
       "description": "Immutable drill mistake history (owner only, linked to owned repertoire)"
+    },
+    "/gameReviews/{reviewId}": {
+      "schema": "GameReview",
+      "description": "Owner-only full game analysis reviews"
     }
   }
 }

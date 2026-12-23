@@ -21,6 +21,8 @@ describe('accuracy and move classification', () => {
     expect(formatEval(-230, null)).toBe('-2.3');
     expect(formatEval(9900, 3)).toBe('+M3');
     expect(formatEval(-9900, -2)).toBe('-M2');
+    expect(formatEval(-10000, -0)).toBe('-M0');
+    expect(formatEval(10000, 0)).toBe('+M0');
   });
 
   it('classifies book, best, great, inaccuracy, mistake, and blunder moves', () => {

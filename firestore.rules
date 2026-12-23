@@ -30,6 +30,16 @@ rules_version = '2';
 //   expectedSan (string, 1..20), expectedUci (string, 4..10), cpLoss (int, 0..20000),
 //   verdict ('Blunder' | 'Mistake' | 'Inaccuracy' | 'Playable Alternative' | 'Best'),
 //   refutationSan (string, 0..120), note (string, 0..500), createdAt (ISO timestamp).
+// - Collection /gameReviews/{reviewId} (ID: `${uid}_gr_${ts}_${rand}`, matching ^[a-zA-Z0-9_-]{1,180}$)
+//   Fields: id (string, immutable, == reviewId), uid (string, immutable, == request.auth.uid),
+//   source ('chesscom' | 'lichess' | 'pgn', immutable), sourceUrl (string, empty or http(s) URL, 0..500),
+//   title (string, 1..120), white (string, 1..60), black (string, 1..60),
+//   whiteRating (int, 0..4000), blackRating (int, 0..4000), result ('1-0' | '0-1' | '1/2-1/2' | '*'),
+//   userSide ('white' | 'black'), opening (string, 0..120), timeControl (string, 0..40),
+//   playedAt (empty or ISO timestamp), startFen (string, 10..120), pgn (string, 0..30000),
+//   depth (int, 1..30), moveCount (int, 0..400), whiteAccuracy (number, 0..100),
+//   blackAccuracy (number, 0..100), movesJson (string, 2..240000),
+//   createdAt (ISO timestamp, immutable), updatedAt (ISO timestamp).
 //
 // Access Matrix:
 // - /users/{userId}: get/delete -> owner only; list -> denied; create -> owner (uid == userId, valid schema);
@@ -45,6 +55,9 @@ rules_version = '2';
 // - /mistakeLogs/{logId}: get/list/delete -> owner (uid == request.auth.uid);
 //   create -> owner (uid == request.auth.uid, id == logId, id starts with `${uid}_`, cardId starts with `${repertoireId}__`, owned parent, valid schema);
 //   update -> denied (immutable log entries).
+// - /gameReviews/{reviewId}: get/list/delete -> owner (uid == request.auth.uid);
+//   create -> owner (uid == request.auth.uid, id == reviewId, id starts with `${uid}_`, valid schema);
+//   update -> owner (valid schema, id/uid/source/createdAt immutable).
 // - All other paths: denied by default.
 
 service cloud.firestore {
@@ -303,6 +316,83 @@ service cloud.firestore {
         && isIsoTimestamp(data.createdAt);
     }
 
+    function isValidGameReview(data) {
+      return hasRequiredFields([
+          'id',
+          'uid',
+          'source',
+          'sourceUrl',
+          'title',
+          'white',
+          'black',
+          'whiteRating',
+          'blackRating',
+          'result',
+          'userSide',
+          'opening',
+          'timeControl',
+          'playedAt',
+          'startFen',
+          'pgn',
+          'depth',
+          'moveCount',
+          'whiteAccuracy',
+          'blackAccuracy',
+          'movesJson',
+          'createdAt',
+          'updatedAt'
+        ])
+        && hasOnlyAllowedFields([
+          'id',
+          'uid',
+          'source',
+          'sourceUrl',
+          'title',
+          'white',
+          'black',
+          'whiteRating',
+          'blackRating',
+          'result',
+          'userSide',
+          'opening',
+          'timeControl',
+          'playedAt',
+          'startFen',
+          'pgn',
+          'depth',
+          'moveCount',
+          'whiteAccuracy',
+          'blackAccuracy',
+          'movesJson',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.id is string && data.id.matches('^[a-zA-Z0-9_-]{1,180}$')
+        && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128
+        && data.source is string && data.source in ['chesscom', 'lichess', 'pgn']
+        && data.sourceUrl is string && data.sourceUrl.size() <= 500
+          && (data.sourceUrl == '' || data.sourceUrl.matches('^https://.*') || data.sourceUrl.matches('^http://.*'))
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.white is string && data.white.size() >= 1 && data.white.size() <= 60
+        && data.black is string && data.black.size() >= 1 && data.black.size() <= 60
+        && data.whiteRating is int && data.whiteRating >= 0 && data.whiteRating <= 4000
+        && data.blackRating is int && data.blackRating >= 0 && data.blackRating <= 4000
+        && data.result is string && data.result in ['1-0', '0-1', '1/2-1/2', '*']
+        && data.userSide is string && data.userSide in ['white', 'black']
+        && data.opening is string && data.opening.size() <= 120
+        && data.timeControl is string && data.timeControl.size() <= 40
+        && data.playedAt is string && (data.playedAt == '' || isIsoTimestamp(data.playedAt))
+        && data.startFen is string && data.startFen.size() >= 10 && data.startFen.size() <= 120
+        && data.pgn is string && data.pgn.size() <= 30000
+        && data.depth is int && data.depth >= 1 && data.depth <= 30
+        && data.moveCount is int && data.moveCount >= 0 && data.moveCount <= 400
+        && data.whiteAccuracy is number && data.whiteAccuracy >= 0 && data.whiteAccuracy <= 100
+        && data.blackAccuracy is number && data.blackAccuracy >= 0 && data.blackAccuracy <= 100
+        && data.movesJson is string && data.movesJson.size() >= 2 && data.movesJson.size() <= 240000
+        && isIsoTimestamp(data.createdAt)
+        && isIsoTimestamp(data.updatedAt);
+    }
+
     match /users/{userId} {
       allow get, delete: if isOwner(userId);
       allow list: if false;
@@ -366,6 +456,21 @@ service cloud.firestore {
         && repertoireOwnedByCaller(request.resource.data.repertoireId)
         && isValidMistakeLog(request.resource.data);
       allow update: if false;
+      allow delete: if isAuthenticated() && resource.data.uid == request.auth.uid;
+    }
+
+    match /gameReviews/{reviewId} {
+      allow get: if isAuthenticated() && resource != null && resource.data.uid == request.auth.uid;
+      allow list: if isAuthenticated() && resource.data.uid == request.auth.uid;
+      allow create: if isAuthenticated()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.id == reviewId
+        && hasPrefix(reviewId, request.auth.uid + '_')
+        && isValidGameReview(request.resource.data);
+      allow update: if isAuthenticated()
+        && resource.data.uid == request.auth.uid
+        && isValidGameReview(request.resource.data)
+        && areImmutableFieldsUnchanged(['id', 'uid', 'source', 'createdAt']);
       allow delete: if isAuthenticated() && resource.data.uid == request.auth.uid;
     }
 

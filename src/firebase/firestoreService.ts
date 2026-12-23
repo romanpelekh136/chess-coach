@@ -16,10 +16,14 @@ import {
   type QueryDocumentSnapshot,
   type QuerySnapshot,
 } from 'firebase/firestore';
+import { summarizeClassifications } from '../engine/gameAnalyzer';
 import { compileRepertoirePositions } from '../srs/repertoireGraph';
 import { clampEase, clampInterval } from '../srs/sm2';
 import type {
   AcceptedAlternative,
+  AnalyzedMove,
+  GameReview,
+  GameSource,
   MistakeLog,
   Repertoire,
   RepertoireLine,
@@ -30,6 +34,8 @@ import { db, handleFirestoreError, OperationType } from './config';
 
 const MAX_LINES_JSON = 120_000;
 const MAX_ALTS_JSON = 40_000;
+const MAX_MOVES_JSON = 240_000;
+const ISO_TS_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?(Z|[+-]\d{2}:\d{2})$/;
 
 export async function loadUserProfile(uid: string): Promise<UserProfile | null> {
   const path = `users/${uid}`;
@@ -330,3 +336,156 @@ export async function deleteMistakeLog(logId: string): Promise<void> {
     handleFirestoreError(err, OperationType.DELETE, path);
   }
 }
+
+interface StoredGameReview {
+  id: string;
+  uid: string;
+  source: GameSource;
+  sourceUrl: string;
+  title: string;
+  white: string;
+  black: string;
+  whiteRating: number;
+  blackRating: number;
+  result: '1-0' | '0-1' | '1/2-1/2' | '*';
+  userSide: 'white' | 'black';
+  opening: string;
+  timeControl: string;
+  playedAt: string;
+  startFen: string;
+  pgn: string;
+  depth: number;
+  moveCount: number;
+  whiteAccuracy: number;
+  blackAccuracy: number;
+  movesJson: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+function sanitizeHttpUrl(raw: string): string {
+  const trimmed = (raw || '').trim();
+  if (!trimmed) return '';
+  if (trimmed.startsWith('https://') || trimmed.startsWith('http://')) {
+    return trimmed.slice(0, 500);
+  }
+  return '';
+}
+
+function sanitizePlayedAt(raw: string): string {
+  const trimmed = (raw || '').trim();
+  return ISO_TS_RE.test(trimmed) ? trimmed.slice(0, 40) : '';
+}
+
+function hydrateGameReview(raw: StoredGameReview): GameReview {
+  let moves: AnalyzedMove[] = [];
+  try {
+    const parsed = JSON.parse(raw.movesJson);
+    if (Array.isArray(parsed)) moves = parsed as AnalyzedMove[];
+  } catch {
+    moves = [];
+  }
+  const counts = summarizeClassifications(moves);
+  return {
+    id: raw.id,
+    uid: raw.uid,
+    source: raw.source === 'chesscom' || raw.source === 'lichess' ? raw.source : 'pgn',
+    sourceUrl: raw.sourceUrl || '',
+    title: raw.title || 'Game Review',
+    white: raw.white || 'White',
+    black: raw.black || 'Black',
+    whiteRating: Number.isFinite(raw.whiteRating) ? raw.whiteRating : 0,
+    blackRating: Number.isFinite(raw.blackRating) ? raw.blackRating : 0,
+    result:
+      raw.result === '1-0' || raw.result === '0-1' || raw.result === '1/2-1/2' ? raw.result : '*',
+    userSide: raw.userSide === 'black' ? 'black' : 'white',
+    opening: raw.opening || '',
+    timeControl: raw.timeControl || '',
+    playedAt: raw.playedAt || '',
+    startFen: raw.startFen,
+    pgn: raw.pgn || '',
+    depth: Number.isFinite(raw.depth) ? raw.depth : 12,
+    moveCount: Number.isFinite(raw.moveCount) ? raw.moveCount : moves.length,
+    whiteAccuracy: Number.isFinite(raw.whiteAccuracy) ? raw.whiteAccuracy : 0,
+    blackAccuracy: Number.isFinite(raw.blackAccuracy) ? raw.blackAccuracy : 0,
+    whiteCounts: counts.white,
+    blackCounts: counts.black,
+    moves,
+    createdAt: raw.createdAt,
+    updatedAt: raw.updatedAt,
+  };
+}
+
+export async function loadUserGameReviews(uid: string): Promise<GameReview[]> {
+  const path = 'gameReviews';
+  try {
+    const q = query(collection(db, 'gameReviews'), where('uid', '==', uid), limit(40));
+    const snap = await getDocs(q);
+    const items = snap.docs.map((d) => hydrateGameReview(d.data() as StoredGameReview));
+    items.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    return items;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, path);
+  }
+}
+
+export async function saveGameReview(review: GameReview): Promise<void> {
+  const id = review.id.slice(0, 180);
+  const path = `gameReviews/${id}`;
+  const movesJson = JSON.stringify(review.moves.slice(0, 400));
+  if (movesJson.length > MAX_MOVES_JSON) {
+    throw new Error('This game review is too large to save. Try analyzing a shorter game.');
+  }
+  const now = new Date().toISOString().slice(0, 40);
+  const validSource: GameSource =
+    review.source === 'chesscom' || review.source === 'lichess' ? review.source : 'pgn';
+  const validResult: '1-0' | '0-1' | '1/2-1/2' | '*' =
+    review.result === '1-0' || review.result === '0-1' || review.result === '1/2-1/2'
+      ? review.result
+      : '*';
+
+  const clampAcc = (v: number) =>
+    Math.max(0, Math.min(100, Math.round((Number.isFinite(v) ? v : 0) * 10) / 10));
+
+  const payload: StoredGameReview = {
+    id,
+    uid: review.uid.slice(0, 128),
+    source: validSource,
+    sourceUrl: sanitizeHttpUrl(review.sourceUrl),
+    title: (review.title.trim() || 'Game Review').slice(0, 120),
+    white: (review.white.trim() || 'White').slice(0, 60),
+    black: (review.black.trim() || 'Black').slice(0, 60),
+    whiteRating: Math.max(0, Math.min(4000, Math.round(review.whiteRating || 0))),
+    blackRating: Math.max(0, Math.min(4000, Math.round(review.blackRating || 0))),
+    result: validResult,
+    userSide: review.userSide === 'black' ? 'black' : 'white',
+    opening: (review.opening || '').trim().slice(0, 120),
+    timeControl: (review.timeControl || '').trim().slice(0, 40),
+    playedAt: sanitizePlayedAt(review.playedAt),
+    startFen: (review.startFen || '').trim().slice(0, 120),
+    pgn: (review.pgn || '').slice(0, 30_000),
+    depth: Math.max(1, Math.min(30, Math.round(review.depth || 12))),
+    moveCount: Math.max(0, Math.min(400, Math.round(review.moves.length))),
+    whiteAccuracy: clampAcc(review.whiteAccuracy),
+    blackAccuracy: clampAcc(review.blackAccuracy),
+    movesJson,
+    createdAt: sanitizePlayedAt(review.createdAt) || now,
+    updatedAt: now,
+  };
+
+  try {
+    await setDoc(doc(db, 'gameReviews', id), payload);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, path);
+  }
+}
+
+export async function deleteGameReview(reviewId: string): Promise<void> {
+  const path = `gameReviews/${reviewId}`;
+  try {
+    await deleteDoc(doc(db, 'gameReviews', reviewId));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, path);
+  }
+}
+

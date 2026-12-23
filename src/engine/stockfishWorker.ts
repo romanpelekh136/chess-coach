@@ -135,6 +135,10 @@ export class StockfishClient {
       this.active = null;
       if (job.multipv >= 1 && !job.searchMoves?.length && result.lines.length > 0) {
         const key = `${job.fen}|d${job.depth}|m${job.multipv}`;
+        if (this.cache.size >= 1000 && !this.cache.has(key)) {
+          const first = this.cache.keys().next().value;
+          if (first) this.cache.delete(first);
+        }
         this.cache.set(key, result);
       }
       job.resolve(result);

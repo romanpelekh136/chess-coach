@@ -90,7 +90,7 @@ export const DEFAULT_GEMINI_MODELS = [
   { id: 'gemini-3.6-flash', label: 'Gemini 3.6 Flash' },
 ];
 
-export type AppTab = 'drill' | 'repertoire' | 'analysis';
+export type AppTab = 'drill' | 'repertoire' | 'review' | 'analysis';
 
 export type ReviewRating = 'again' | 'hard' | 'good' | 'easy';
 
@@ -227,3 +227,90 @@ export interface MistakeLog {
   createdAt: string;
 }
 
+export type GameSource = 'chesscom' | 'lichess' | 'pgn';
+
+export interface ImportedGameSummary {
+  id: string;
+  source: 'chesscom' | 'lichess';
+  url: string;
+  white: string;
+  whiteRating: number | null;
+  black: string;
+  blackRating: number | null;
+  result: '1-0' | '0-1' | '1/2-1/2' | '*';
+  userSide: Side | null;
+  timeControl: string;
+  timeClass: string;
+  opening: string;
+  playedAt: string;
+  pgn: string;
+}
+
+export interface AnalyzedMove {
+  ply: number;
+  moveNumber: number;
+  mover: 'w' | 'b';
+  san: string;
+  uci: string;
+  from: string;
+  to: string;
+  fenBefore: string;
+  fenAfter: string;
+  evalBeforeCp: number;
+  evalAfterCp: number;
+  mateBefore: number | null;
+  mateAfter: number | null;
+  evalStr: string;
+  bestUci: string;
+  bestSan: string;
+  bestEvalStr: string;
+  bestLineSan: string[];
+  bestLineUci: string[];
+  oppThreatUci: string | null;
+  oppThreatSan: string | null;
+  refutationLineSan: string[];
+  refutationLineUci: string[];
+  cpLoss: number;
+  winDiff: number;
+  accuracy: number;
+  classification: MoveClassification;
+}
+
+export interface ClassificationCounts {
+  book: number;
+  great: number;
+  best: number;
+  excellent: number;
+  good: number;
+  inaccuracy: number;
+  mistake: number;
+  blunder: number;
+}
+
+export interface GameReview {
+  id: string;
+  uid: string;
+  source: GameSource;
+  sourceUrl: string;
+  title: string;
+  white: string;
+  black: string;
+  whiteRating: number;
+  blackRating: number;
+  result: '1-0' | '0-1' | '1/2-1/2' | '*';
+  userSide: Side;
+  opening: string;
+  timeControl: string;
+  playedAt: string;
+  startFen: string;
+  pgn: string;
+  depth: number;
+  moveCount: number;
+  whiteAccuracy: number;
+  blackAccuracy: number;
+  whiteCounts: ClassificationCounts;
+  blackCounts: ClassificationCounts;
+  moves: AnalyzedMove[];
+  createdAt: string;
+  updatedAt: string;
+}

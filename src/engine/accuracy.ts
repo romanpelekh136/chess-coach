@@ -11,7 +11,8 @@ export function cpToWinPercent(cp: number): number {
 
 export function formatEval(evalCp: number, mateIn: number | null): string {
   if (mateIn !== null) {
-    return mateIn >= 0 ? `+M${mateIn}` : `-M${Math.abs(mateIn)}`;
+    const whiteWins = mateIn > 0 || (mateIn === 0 && evalCp >= 0);
+    return whiteWins ? `+M${Math.abs(mateIn)}` : `-M${Math.abs(mateIn)}`;
   }
   const pawns = evalCp / 100;
   const sign = pawns >= 0 ? '+' : '';

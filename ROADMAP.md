@@ -25,11 +25,16 @@ One milestone per chat. Each milestone is tested, pushed to GitHub, and deployed
   - Security rules audit: `4/5` (released ruleset `6e351a06-95bb-4cb2-bfea-717e99034315` to `cloud.firestore/chess-coach-db`)
   - Checks: `npm test` (21/21 passed), `npm run build` (passed), `npx eslint firestore.rules` (passed), `node --check server.mjs` (passed)
 
-- [ ] **Milestone 3 — Full Game Review & Interactive Sandbox**
-  - Add `gameReviews` collection to blueprint, rules (re-audit >= 4/5 & release), and `firestoreService.ts`
-  - Server proxies `GET /api/chesscom/games` and `GET /api/lichess/games`
-  - Full-game Stockfish WASM analyzer (`src/engine/gameAnalyzer.ts`) + Accuracy % + move classification badges (`Book`, `Great !`, `Best`, `?!`, `?`, `??`)
-  - `GameReviewView.tsx` + clickable `EvalGraph.tsx` + arrow toggles (`Best Move`, `Opponent Threat`) + *Retry My Mistakes* + free *Exploring Variation* sandbox + *Add Position to Anki*
+- [x] **Milestone 3 — Full Game Review & Interactive Sandbox**
+  - Added `gameReviews` collection to `firebase-blueprint.json`, `firestore.rules` (owner-only, `${uid}_` prefix binding, immutable `id`/`uid`/`source`/`createdAt`, strict 23-field validation), and `src/firebase/firestoreService.ts` (`loadUserGameReviews`, `saveGameReview`, `deleteGameReview`)
+  - Server proxies `GET /api/chesscom/games` and `GET /api/lichess/games` in `server.mjs` (username regex validation, 60s in-memory cache, rate limiting, SSRF archive guard, NDJSON parsing, live-verified) + client wrapper `src/lib/gamesApi.ts`
+  - Engine hardening: fixed `-0` checkmate sign formatting in `src/engine/accuracy.ts` & `src/components/EvalBar.tsx`, bounded `StockfishClient` position cache to 1000 entries
+  - Full-game Stockfish WASM analyzer (`src/engine/gameAnalyzer.ts`): Chess.com/Lichess/bare PGN parser, classic opening book + user repertoire book map, `N + 1` sequential analyzer with `AbortSignal`, accuracy %, classification counts (`Book`, `Great !`, `Best`, `?!`, `?`, `??`), `buildAnkiLineFromGameMove`, and `SAMPLE_REVIEW_PGN`
+  - `EvalGraph.tsx` interactive scrubbable evaluation chart + `GameReviewView.tsx` (Chess.com/Lichess/PGN import, saved reviews, *Retry My Mistakes*, *Exploring Variation* sandbox with live MultiPV 3, *Best Move*/*Opponent Threat* arrow toggles, line preview steppers, *Add Position to Anki*) + wired `#review` tab in `App.tsx`
+  - Unit tests: `tests/gameAnalyzer.test.ts` + `-M0`/`+M0` checkmate regression test in `tests/accuracy.test.ts`
+  - Live URL: https://chess-coach-1088228180107.europe-west2.run.app (revision `chess-coach-00003-gsl`)
+  - Security rules audit: `4/5` (released ruleset `26dd8162-2760-4334-b64e-00a0c3350501` to `cloud.firestore/chess-coach-db`)
+  - Checks: `npm test` (28/28 passed), `npm run build` (passed), `npx eslint firestore.rules` (passed), `node --check server.mjs` (passed)
 
 - [ ] **Milestone 4 — Grounded AI Coach & Open-Source Polish**
   - Server endpoint `POST /api/coach/ask` strictly grounded in verified Stockfish evaluations & PVs (using user's BYOK Gemini key, never logged)

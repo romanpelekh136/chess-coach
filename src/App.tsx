@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Activity,
   BookOpen,
   Cpu,
   ExternalLink,
@@ -11,6 +12,7 @@ import {
 } from 'lucide-react';
 import { AnalysisView } from './components/AnalysisView';
 import { DrillView } from './components/DrillView';
+import { GameReviewView } from './components/GameReviewView';
 import { RepertoireView } from './components/RepertoireView';
 import { SettingsModal } from './components/SettingsModal';
 import { instantiateStarterRepertoire } from './data/starterRepertoires';
@@ -19,27 +21,32 @@ import { getSharedEngine } from './engine/stockfishWorker';
 import { useAuth } from './firebase/AuthContext';
 import {
   createMistakeLog,
+  deleteGameReview,
   deleteMistakeLog,
   deleteRepertoireCascade,
   loadPrivateGeminiKey,
+  loadUserGameReviews,
   loadUserMistakeLogs,
   loadUserProfile,
   loadUserRepertoires,
   loadUserReviewCards,
+  saveGameReview,
   savePrivateGeminiKey,
   saveRepertoire,
   saveReviewCard,
   saveUserProfile,
 } from './firebase/firestoreService';
-import { compileRepertoirePositions } from './srs/repertoireGraph';
+import { compileRepertoirePositions, makeCardId } from './srs/repertoireGraph';
 import { createInitialSm2State, isCardDue, sm2Update } from './srs/sm2';
 import type {
   AcceptedAlternative,
   AppTab,
   CompiledPosition,
+  GameReview,
   MistakeLog,
   MoveComparison,
   Repertoire,
+  RepertoireLine,
   ReviewCard,
   ReviewRating,
   Side,
@@ -71,7 +78,9 @@ function buildDefaultStarters(uid: string): Repertoire[] {
 function readInitialTab(): AppTab {
   if (typeof window === 'undefined') return 'drill';
   const hash = window.location.hash.replace('#', '').toLowerCase();
-  if (hash === 'repertoire' || hash === 'analysis' || hash === 'drill') return hash;
+  if (hash === 'repertoire' || hash === 'review' || hash === 'analysis' || hash === 'drill') {
+    return hash;
+  }
   return 'drill';
 }
 
@@ -96,6 +105,7 @@ export function App() {
   const [repertoires, setRepertoires] = useState<Repertoire[]>(() => buildDefaultStarters('visitor'));
   const [reviewCardsById, setReviewCardsById] = useState<Record<string, ReviewCard>>({});
   const [mistakeLogs, setMistakeLogs] = useState<MistakeLog[]>([]);
+  const [gameReviews, setGameReviews] = useState<GameReview[]>([]);
   const [focusCardId, setFocusCardId] = useState<string | null>(null);
   const [dataError, setDataError] = useState<string | null>(null);
 
@@ -146,6 +156,7 @@ export function App() {
       setRepertoires(buildDefaultStarters('visitor'));
       setReviewCardsById({});
       setMistakeLogs([]);
+      setGameReviews([]);
       setDataError(null);
       return;
     }
@@ -153,13 +164,15 @@ export function App() {
     profileLoadedRef.current = false;
     (async () => {
       try {
-        const [loadedProfile, loadedKey, loadedReps, loadedCards, loadedLogs] = await Promise.all([
-          loadUserProfile(user.uid),
-          loadPrivateGeminiKey(user.uid),
-          loadUserRepertoires(user.uid),
-          loadUserReviewCards(user.uid),
-          loadUserMistakeLogs(user.uid),
-        ]);
+        const [loadedProfile, loadedKey, loadedReps, loadedCards, loadedLogs, loadedReviews] =
+          await Promise.all([
+            loadUserProfile(user.uid),
+            loadPrivateGeminiKey(user.uid),
+            loadUserRepertoires(user.uid),
+            loadUserReviewCards(user.uid),
+            loadUserMistakeLogs(user.uid),
+            loadUserGameReviews(user.uid),
+          ]);
         if (cancelled) return;
 
         profileLoadedRef.current = true;
@@ -181,6 +194,7 @@ export function App() {
         }
         setReviewCardsById(cardMap);
         setMistakeLogs(loadedLogs);
+        setGameReviews(loadedReviews);
         setDataError(null);
       } catch (err) {
         if (!cancelled) {
@@ -439,9 +453,86 @@ export function App() {
     switchTab('drill');
   };
 
+  const handleSaveGameReview = async (review: GameReview): Promise<GameReview> => {
+    const authed = await ensureSignedIn();
+    if (!authed) {
+      throw new Error('Sign in with Google to save your game review across devices.');
+    }
+    const ownsPrefix = review.id.startsWith(`${authed.uid}_`) && review.uid === authed.uid;
+    const id = ownsPrefix
+      ? review.id.slice(0, 180)
+      : `${authed.uid}_gr_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`.slice(
+          0,
+          180
+        );
+    const now = new Date().toISOString();
+    const toSave: GameReview = {
+      ...review,
+      id,
+      uid: authed.uid,
+      createdAt: ownsPrefix && review.createdAt ? review.createdAt : now,
+      updatedAt: now,
+    };
+    await saveGameReview(toSave);
+    setGameReviews((prev) => [toSave, ...prev.filter((item) => item.id !== toSave.id)]);
+    return toSave;
+  };
+
+  const handleDeleteGameReview = async (reviewId: string) => {
+    setGameReviews((prev) => prev.filter((r) => r.id !== reviewId));
+    if (user) {
+      await deleteGameReview(reviewId);
+    }
+  };
+
+  const handleAddPositionToAnki = async (
+    targetRepId: string | 'new_mistakes_pack',
+    targetSide: Side,
+    line: RepertoireLine,
+    fenKey: string
+  ): Promise<{ repertoireId: string; cardId: string }> => {
+    const uid = user?.uid || 'visitor';
+    let target: Repertoire | undefined;
+    if (targetRepId === 'new_mistakes_pack') {
+      const packId = `${uid}_game_mistakes_${targetSide}`;
+      target = repertoires.find((r) => r.id === packId);
+      if (!target) {
+        const now = new Date().toISOString();
+        target = {
+          id: packId,
+          uid,
+          name: `Game Mistakes (${targetSide === 'white' ? 'White' : 'Black'})`,
+          side: targetSide,
+          description: 'Positions saved from Game Review for spaced-repetition practice.',
+          sourceKey: 'game_mistakes',
+          lines: [],
+          alternatives: {},
+          createdAt: now,
+          updatedAt: now,
+        };
+      }
+    } else {
+      target = repertoires.find((r) => r.id === targetRepId);
+    }
+    if (!target) {
+      throw new Error('Target repertoire was not found.');
+    }
+    const updated: Repertoire = {
+      ...target,
+      lines: [...target.lines, line],
+      updatedAt: new Date().toISOString(),
+    };
+    await handleSaveRepertoire(updated);
+    return {
+      repertoireId: updated.id,
+      cardId: makeCardId(updated.id, fenKey),
+    };
+  };
+
   const navItems: Array<{ id: AppTab; label: string; icon: typeof Layers; badge?: number }> = [
     { id: 'drill', label: 'Opening Drill', icon: Layers, badge: totalDueCount },
     { id: 'repertoire', label: 'Repertoire', icon: BookOpen },
+    { id: 'review', label: 'Game Review', icon: Activity },
     { id: 'analysis', label: 'Analysis Board', icon: Cpu },
   ];
 
@@ -485,12 +576,6 @@ export function App() {
                   </button>
                 );
               })}
-              <span
-                className="px-2.5 py-1.5 rounded-md text-[var(--fg-muted)] opacity-55 cursor-default"
-                title="Planned for Stage 3"
-              >
-                Game Review · Stage 3
-              </span>
             </nav>
           </div>
 
@@ -646,6 +731,26 @@ export function App() {
             onInstallStarter={handleInstallStarter}
             onDeleteMistakeLog={handleDeleteMistakeLog}
             onDrillRepertoire={handleDrillRepertoire}
+            onDrillPosition={handleDrillPosition}
+            onOpenInAnalysis={handleOpenInAnalysis}
+            onSignIn={async () => {
+              await signInWithGoogle();
+            }}
+          />
+        )}
+
+        {activeTab === 'review' && (
+          <GameReviewView
+            currentUid={user?.uid || 'visitor'}
+            profile={profile}
+            boardTheme={profile.boardTheme}
+            signedIn={Boolean(user)}
+            repertoires={repertoires}
+            savedReviews={gameReviews}
+            settingsOpen={settingsOpen}
+            onSaveReview={handleSaveGameReview}
+            onDeleteReview={handleDeleteGameReview}
+            onAddPositionToAnki={handleAddPositionToAnki}
             onDrillPosition={handleDrillPosition}
             onOpenInAnalysis={handleOpenInAnalysis}
             onSignIn={async () => {

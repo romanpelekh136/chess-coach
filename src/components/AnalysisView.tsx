@@ -519,11 +519,11 @@ export function AnalysisView({
         <div className="rounded-xl border border-dashed border-[var(--border)] bg-[var(--surface)]/60 p-3.5 text-xs text-[var(--fg-muted)] flex items-start gap-2.5">
           <Sparkles className="w-4 h-4 text-[var(--accent-bright)] shrink-0 mt-0.5" />
           <div className="space-y-1">
-            <div className="font-semibold text-[var(--fg)]">Stage 2 Live — Opening Trainer Ready</div>
+            <div className="font-semibold text-[var(--fg)]">Stage 3 Live — Full Game Review Ready</div>
             <p className="m-0 leading-relaxed">
-              Use <strong>Opening Drill</strong> for spaced-repetition practice with instant Stockfish refutations and{' '}
-              <strong>Repertoire</strong> to edit lines or import PGNs. Coming next: <strong>Stage 3</strong> (full game
-              review) and <strong>Stage 4</strong> (grounded AI Coach Q&amp;A).
+              Use <strong>Game Review</strong> to import Chess.com or Lichess games, inspect accuracy and
+              blunders, explore variations, and send mistakes straight to <strong>Opening Drill</strong>.
+              Coming next: <strong>Stage 4</strong> (grounded AI Coach Q&amp;A).
             </p>
           </div>
         </div>

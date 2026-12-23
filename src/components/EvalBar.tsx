@@ -7,9 +7,10 @@ interface EvalBarProps {
 }
 
 export function EvalBar({ evalCp, mateIn, orientation }: EvalBarProps) {
+  const whiteMate = mateIn !== null && (mateIn > 0 || (mateIn === 0 && evalCp >= 0));
   let whiteShare = 50;
   if (mateIn !== null) {
-    whiteShare = mateIn >= 0 ? 100 : 0;
+    whiteShare = whiteMate ? 100 : 0;
   } else {
     const clamped = Math.max(-1000, Math.min(1000, evalCp));
     whiteShare = 50 + 50 * Math.tanh(clamped / 400);
@@ -18,7 +19,7 @@ export function EvalBar({ evalCp, mateIn, orientation }: EvalBarProps) {
   const label = formatEval(evalCp, mateIn);
   const whiteTop = orientation === 'black';
   const whitePercent = Math.max(4, Math.min(96, whiteShare));
-  const whiteWinning = evalCp >= 0 || (mateIn !== null && mateIn >= 0);
+  const whiteWinning = mateIn !== null ? whiteMate : evalCp >= 0;
 
   return (
     <div

@@ -1,0 +1,8 @@
+node_modules/
+dist/
+public/stockfish/
+.env
+.env.*
+coverage/
+*.log
+.DS_Store

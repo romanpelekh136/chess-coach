@@ -1,0 +1,112 @@
+rules_version = '2';
+
+// Assumed Data Model:
+// - Collection /users/{userId} (ID: Firebase Auth UID)
+//   Fields: uid (string, immutable, == userId), nickname (string, 1..40), targetElo (number, 400..3500),
+//   chessComUsername (string, 0..40), lichessUsername (string, 0..40), preferredModel (string, 3..80),
+//   boardTheme ('green' | 'slate' | 'wood'), hasGeminiKey (bool), createdAt (string, immutable, <= 40),
+//   updatedAt (string, <= 40).
+// - Collection /users_private/{userId} (ID: Firebase Auth UID)
+//   Fields: uid (string, immutable, == userId), geminiApiKey (string, 0..300), updatedAt (string, <= 40).
+//
+// Access Matrix:
+// - /users/{userId}: get/delete -> owner only; list -> denied; create -> owner (uid == userId, valid schema);
+//   update -> owner (valid schema, uid & createdAt immutable).
+// - /users_private/{userId}: get/delete -> owner only; list -> denied; create -> owner (uid == userId, valid schema);
+//   update -> owner (valid schema, uid immutable).
+// - All other paths: denied by default.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidUserProfile(data) {
+      return hasRequiredFields([
+          'uid',
+          'nickname',
+          'targetElo',
+          'chessComUsername',
+          'lichessUsername',
+          'preferredModel',
+          'boardTheme',
+          'hasGeminiKey',
+          'createdAt',
+          'updatedAt'
+        ])
+        && hasOnlyAllowedFields([
+          'uid',
+          'nickname',
+          'targetElo',
+          'chessComUsername',
+          'lichessUsername',
+          'preferredModel',
+          'boardTheme',
+          'hasGeminiKey',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128
+        && data.nickname is string && data.nickname.size() >= 1 && data.nickname.size() <= 40
+        && data.targetElo is number && data.targetElo >= 400 && data.targetElo <= 3500
+        && data.chessComUsername is string && data.chessComUsername.size() <= 40
+        && data.lichessUsername is string && data.lichessUsername.size() <= 40
+        && data.preferredModel is string && data.preferredModel.size() >= 3 && data.preferredModel.size() <= 80
+        && data.boardTheme is string && data.boardTheme in ['green', 'slate', 'wood']
+        && data.hasGeminiKey is bool
+        && data.createdAt is string && data.createdAt.size() >= 1 && data.createdAt.size() <= 40
+        && data.updatedAt is string && data.updatedAt.size() >= 1 && data.updatedAt.size() <= 40;
+    }
+
+    function isValidUserPrivate(data) {
+      return hasRequiredFields(['uid', 'geminiApiKey', 'updatedAt'])
+        && hasOnlyAllowedFields(['uid', 'geminiApiKey', 'updatedAt'])
+        && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128
+        && data.geminiApiKey is string && data.geminiApiKey.size() <= 300
+        && data.updatedAt is string && data.updatedAt.size() >= 1 && data.updatedAt.size() <= 40;
+    }
+
+    match /users/{userId} {
+      allow get, delete: if isOwner(userId);
+      allow list: if false;
+      allow create: if isOwner(userId)
+        && request.resource.data.uid == userId
+        && isValidUserProfile(request.resource.data);
+      allow update: if isOwner(userId)
+        && isValidUserProfile(request.resource.data)
+        && areImmutableFieldsUnchanged(['uid', 'createdAt']);
+    }
+
+    match /users_private/{userId} {
+      allow get, delete: if isOwner(userId);
+      allow list: if false;
+      allow create: if isOwner(userId)
+        && request.resource.data.uid == userId
+        && isValidUserPrivate(request.resource.data);
+      allow update: if isOwner(userId)
+        && isValidUserPrivate(request.resource.data)
+        && areImmutableFieldsUnchanged(['uid']);
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

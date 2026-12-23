@@ -1,0 +1,43 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Non-sensitive user profile and chess preferences",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "nickname": { "type": "string", "maxLength": 40 },
+        "targetElo": { "type": "number" },
+        "chessComUsername": { "type": "string", "maxLength": 40 },
+        "lichessUsername": { "type": "string", "maxLength": 40 },
+        "preferredModel": { "type": "string", "maxLength": 80 },
+        "boardTheme": { "type": "string", "maxLength": 20 },
+        "hasGeminiKey": { "type": "boolean" },
+        "createdAt": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["uid", "nickname", "targetElo", "chessComUsername", "lichessUsername", "preferredModel", "boardTheme", "hasGeminiKey", "createdAt", "updatedAt"]
+    },
+    "UserPrivateSettings": {
+      "title": "User Private Settings",
+      "description": "Owner-only secrets including personal Gemini API key",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "geminiApiKey": { "type": "string", "maxLength": 300 },
+        "updatedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["uid", "geminiApiKey", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "UserProfile",
+      "description": "Non-sensitive user profile (owner only)"
+    },
+    "/users_private/{userId}": {
+      "schema": "UserPrivateSettings",
+      "description": "Private API key storage (owner only)"
+    }
+  }
+}

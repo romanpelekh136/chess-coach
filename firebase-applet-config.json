@@ -1,0 +1,11 @@
+{
+  "apiKey": "AIzaSyBRP1coNce_7NBNQGAzWt-nIvyG0htoJo8",
+  "appId": "1:1088228180107:web:2f2859c71a7af66df4d48e",
+  "authDomain": "beaming-flow-ptpdm.firebaseapp.com",
+  "messagingSenderId": "1088228180107",
+  "projectId": "beaming-flow-ptpdm",
+  "projectNumber": "1088228180107",
+  "storageBucket": "beaming-flow-ptpdm.firebasestorage.app",
+  "version": "2",
+  "firestoreDatabaseId": "chess-coach-db"
+}

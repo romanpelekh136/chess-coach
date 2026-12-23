@@ -28,6 +28,76 @@
         "updatedAt": { "type": "string", "maxLength": 40 }
       },
       "required": ["uid", "geminiApiKey", "updatedAt"]
+    },
+    "Repertoire": {
+      "title": "Opening Repertoire",
+      "description": "Owner-only opening repertoire with serialized lines and accepted alternatives",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 160 },
+        "uid": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 80 },
+        "side": { "type": "string", "maxLength": 10 },
+        "description": { "type": "string", "maxLength": 400 },
+        "sourceKey": { "type": "string", "maxLength": 60 },
+        "lineCount": { "type": "number" },
+        "positionCount": { "type": "number" },
+        "linesJson": { "type": "string", "maxLength": 120000 },
+        "alternativesJson": { "type": "string", "maxLength": 40000 },
+        "createdAt": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["id", "uid", "name", "side", "description", "sourceKey", "lineCount", "positionCount", "linesJson", "alternativesJson", "createdAt", "updatedAt"]
+    },
+    "ReviewCard": {
+      "title": "SRS Review Card",
+      "description": "Owner-only SM-2 spaced-repetition state for a repertoire position keyed by normalized FEN",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 200 },
+        "uid": { "type": "string", "maxLength": 128 },
+        "repertoireId": { "type": "string", "maxLength": 160 },
+        "fenKey": { "type": "string", "maxLength": 100 },
+        "fen": { "type": "string", "maxLength": 120 },
+        "side": { "type": "string", "maxLength": 10 },
+        "status": { "type": "string", "maxLength": 20 },
+        "reps": { "type": "number" },
+        "intervalDays": { "type": "number" },
+        "ease": { "type": "number" },
+        "lapses": { "type": "number" },
+        "dueDate": { "type": "string", "maxLength": 40 },
+        "lastReviewedAt": { "type": "string", "maxLength": 40 },
+        "lastMistake": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["id", "uid", "repertoireId", "fenKey", "fen", "side", "status", "reps", "intervalDays", "ease", "lapses", "dueDate", "lastReviewedAt", "lastMistake", "createdAt", "updatedAt"]
+    },
+    "MistakeLog": {
+      "title": "Opening Mistake Log",
+      "description": "Immutable owner-only record of an opening mistake made during drilling",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 200 },
+        "uid": { "type": "string", "maxLength": 128 },
+        "repertoireId": { "type": "string", "maxLength": 160 },
+        "repertoireName": { "type": "string", "maxLength": 80 },
+        "lineTitle": { "type": "string", "maxLength": 120 },
+        "cardId": { "type": "string", "maxLength": 200 },
+        "fenKey": { "type": "string", "maxLength": 100 },
+        "fen": { "type": "string", "maxLength": 120 },
+        "side": { "type": "string", "maxLength": 10 },
+        "playedSan": { "type": "string", "maxLength": 20 },
+        "playedUci": { "type": "string", "maxLength": 10 },
+        "expectedSan": { "type": "string", "maxLength": 20 },
+        "expectedUci": { "type": "string", "maxLength": 10 },
+        "cpLoss": { "type": "number" },
+        "verdict": { "type": "string", "maxLength": 30 },
+        "refutationSan": { "type": "string", "maxLength": 120 },
+        "note": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["id", "uid", "repertoireId", "repertoireName", "lineTitle", "cardId", "fenKey", "fen", "side", "playedSan", "playedUci", "expectedSan", "expectedUci", "cpLoss", "verdict", "refutationSan", "note", "createdAt"]
     }
   },
   "firestore": {
@@ -38,6 +108,18 @@
     "/users_private/{userId}": {
       "schema": "UserPrivateSettings",
       "description": "Private API key storage (owner only)"
+    },
+    "/repertoires/{repertoireId}": {
+      "schema": "Repertoire",
+      "description": "User opening repertoires (owner only)"
+    },
+    "/reviewCards/{cardId}": {
+      "schema": "ReviewCard",
+      "description": "Per-position SM-2 spaced-repetition state (owner only, linked to owned repertoire)"
+    },
+    "/mistakeLogs/{logId}": {
+      "schema": "MistakeLog",
+      "description": "Immutable drill mistake history (owner only, linked to owned repertoire)"
     }
   }
 }

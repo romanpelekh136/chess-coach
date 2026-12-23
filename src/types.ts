@@ -89,3 +89,141 @@ export const DEFAULT_GEMINI_MODELS = [
   { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite (Fastest)' },
   { id: 'gemini-3.6-flash', label: 'Gemini 3.6 Flash' },
 ];
+
+export type AppTab = 'drill' | 'repertoire' | 'analysis';
+
+export type ReviewRating = 'again' | 'hard' | 'good' | 'easy';
+
+export type CardStatus = 'new' | 'learning' | 'relearning' | 'review';
+
+export interface Sm2State {
+  reps: number;
+  intervalDays: number;
+  ease: number;
+  lapses: number;
+  dueDate: string;
+  lastReviewedAt: string;
+  status: CardStatus;
+  lastMistake: string;
+}
+
+export interface CuratedMistake {
+  uci: string;
+  san: string;
+  whyWrong: string;
+  punishUci: string;
+  punishSan: string;
+  isInaccuracyOnly: boolean;
+}
+
+export interface RepertoireStep {
+  actor: 'player' | 'opponent';
+  uci: string;
+  san: string;
+  hint?: string;
+  why?: string;
+  arrows?: BoardArrow[];
+  highlights?: SquareHighlight[];
+  commonMistakes?: CuratedMistake[];
+}
+
+export interface RepertoireLine {
+  id: string;
+  title: string;
+  goal: string;
+  takeaway: string;
+  tags: string[];
+  setupMoves: string[];
+  steps: RepertoireStep[];
+}
+
+export interface AcceptedAlternative {
+  uci: string;
+  san: string;
+  note: string;
+  cpLoss: number;
+  addedAt: string;
+}
+
+export interface Repertoire {
+  id: string;
+  uid: string;
+  name: string;
+  side: Side;
+  description: string;
+  sourceKey: string;
+  lines: RepertoireLine[];
+  alternatives: Record<string, AcceptedAlternative[]>;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ExpectedRepertoireMove {
+  uci: string;
+  san: string;
+  why: string;
+  hint: string;
+  arrows: BoardArrow[];
+  highlights: SquareHighlight[];
+  isAlternative: boolean;
+  lineTitle: string;
+}
+
+export interface CompiledPosition {
+  cardKey: string;
+  fenKey: string;
+  fen: string;
+  side: Side;
+  setupUci: string[];
+  setupSan: string[];
+  lastMove: { from: string; to: string; san: string; uci: string } | null;
+  prevFen: string | null;
+  expectedMoves: ExpectedRepertoireMove[];
+  commonMistakes: CuratedMistake[];
+  lineIds: string[];
+  lineTitles: string[];
+  goal: string;
+  takeaway: string;
+  nextOpponentMove: { uci: string; san: string; why: string } | null;
+}
+
+export interface ReviewCard {
+  id: string;
+  uid: string;
+  repertoireId: string;
+  fenKey: string;
+  fen: string;
+  side: Side;
+  status: CardStatus;
+  reps: number;
+  intervalDays: number;
+  ease: number;
+  lapses: number;
+  dueDate: string;
+  lastReviewedAt: string;
+  lastMistake: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface MistakeLog {
+  id: string;
+  uid: string;
+  repertoireId: string;
+  repertoireName: string;
+  lineTitle: string;
+  cardId: string;
+  fenKey: string;
+  fen: string;
+  side: Side;
+  playedSan: string;
+  playedUci: string;
+  expectedSan: string;
+  expectedUci: string;
+  cpLoss: number;
+  verdict: MoveComparison['verdict'];
+  refutationSan: string;
+  note: string;
+  createdAt: string;
+}
+

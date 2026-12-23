@@ -15,12 +15,15 @@ One milestone per chat. Each milestone is tested, pushed to GitHub, and deployed
   - Security rules audit: `4/5` (released to `cloud.firestore/chess-coach-db`)
   - Checks: `npm test` (9/9 passed), `npm run build` (passed), `npx eslint firestore.rules` (passed)
 
-- [ ] **Milestone 2 — Anki Opening Trainer & Repertoire Builder**
-  - Add `repertoires`, `reviewCards`, `mistakeLogs` to `firebase-blueprint.json`, `firestore.rules` (re-audit >= 4/5 & release), and `firestoreService.ts`
-  - Pure TypeScript SM-2 scheduler (`src/srs/sm2.ts`) + unit tests
-  - Transposition-aware starter packs (`src/data/starterRepertoires.ts`): Colle-Zukertort & French Defense (verified lines from `romanpelekh136/chess-trainer/repertoire/`), plus London System & Caro-Kann
-  - `DrillView.tsx`: move-level SRS queue (`relearning` first), instant Stockfish wrong-move comparison, refutation arrows, **+ Accept as Alternative** (`Δcp <= 35`)
-  - `RepertoireView.tsx`: edit notes/lines, PGN importer, starter gallery, recurring mistakes summary
+- [x] **Milestone 2 — Anki Opening Trainer & Repertoire Builder**
+  - Added `repertoires`, `reviewCards`, `mistakeLogs` to `firebase-blueprint.json`, `firestore.rules` (hardened with UID/parent ID prefix binding, regex & `is int`/ISO format checks, immutable `side`/`sourceKey`), and `src/firebase/firestoreService.ts` (`uid`-scoped queries, client-side sorting, paginated `deleteRepertoireCascade`)
+  - Pure TypeScript SM-2 scheduler (`src/srs/sm2.ts`) + transposition-aware graph compiler, deterministic FEN card IDs & PGN import/export (`src/srs/repertoireGraph.ts`) + unit tests (`tests/sm2.test.ts`, `tests/repertoire.test.ts`)
+  - 4 verified starter packs (`src/data/starterRepertoires.ts`): Colle-Zukertort (5 lines from `romanpelekh136/chess-trainer/repertoire/` + move-order transposition line), French Defense (5 lines from `chess-trainer`), London System (4 lines), and Caro-Kann Defense (4 lines)
+  - `DrillView.tsx`: move-level SRS queue (`relearning` first), instant Stockfish WASM wrong-move comparison, interactive refutation stepper & arrows, **+ Accept as Alternative** (`Δcp <= 35`), Hint/Reveal, `Again` re-queueing
+  - `RepertoireView.tsx`: edit lines/notes, mid-line branch/alternative tools, multi-game PGN importer/exporter, starter gallery (with `Reset Pack` preserving `createdAt`), recurring mistakes summary + extracted `AnalysisView.tsx` & responsive tab navigation
+  - Live URL: https://chess-coach-1088228180107.europe-west2.run.app (revision `chess-coach-00002-dhn`)
+  - Security rules audit: `4/5` (released ruleset `6e351a06-95bb-4cb2-bfea-717e99034315` to `cloud.firestore/chess-coach-db`)
+  - Checks: `npm test` (21/21 passed), `npm run build` (passed), `npx eslint firestore.rules` (passed), `node --check server.mjs` (passed)
 
 - [ ] **Milestone 3 — Full Game Review & Interactive Sandbox**
   - Add `gameReviews` collection to blueprint, rules (re-audit >= 4/5 & release), and `firestoreService.ts`

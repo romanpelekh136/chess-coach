@@ -2,18 +2,49 @@ rules_version = '2';
 
 // Assumed Data Model:
 // - Collection /users/{userId} (ID: Firebase Auth UID)
-//   Fields: uid (string, immutable, == userId), nickname (string, 1..40), targetElo (number, 400..3500),
+//   Fields: uid (string, immutable, == userId), nickname (string, 1..40), targetElo (int, 400..3500),
 //   chessComUsername (string, 0..40), lichessUsername (string, 0..40), preferredModel (string, 3..80),
-//   boardTheme ('green' | 'slate' | 'wood'), hasGeminiKey (bool), createdAt (string, immutable, <= 40),
-//   updatedAt (string, <= 40).
+//   boardTheme ('green' | 'slate' | 'wood'), hasGeminiKey (bool), createdAt (ISO timestamp, immutable),
+//   updatedAt (ISO timestamp).
 // - Collection /users_private/{userId} (ID: Firebase Auth UID)
-//   Fields: uid (string, immutable, == userId), geminiApiKey (string, 0..300), updatedAt (string, <= 40).
+//   Fields: uid (string, immutable, == userId), geminiApiKey (string, 0..300), updatedAt (ISO timestamp).
+// - Collection /repertoires/{repertoireId} (ID: `${uid}_${slug}`, matching ^[a-zA-Z0-9_-]{1,160}$)
+//   Fields: id (string, immutable, == repertoireId), uid (string, immutable, == request.auth.uid),
+//   name (string, 1..80), side ('white' | 'black', immutable), description (string, 0..400),
+//   sourceKey (string, immutable, 1..60), lineCount (int, 0..100), positionCount (int, 0..1000),
+//   linesJson (string, 2..120000), alternativesJson (string, 2..40000),
+//   createdAt (ISO timestamp, immutable), updatedAt (ISO timestamp).
+// - Collection /reviewCards/{cardId} (ID: `${repertoireId}__${fenHash}`, matching ^[a-zA-Z0-9_-]{1,200}$)
+//   Fields: id (string, immutable, == cardId), uid (string, immutable, == request.auth.uid),
+//   repertoireId (string, immutable, owned parent in /repertoires), fenKey (string, immutable, 10..100),
+//   fen (string, 10..120), side ('white' | 'black', immutable),
+//   status ('new' | 'learning' | 'relearning' | 'review'), reps (int, 0..10000),
+//   intervalDays (int, 0..3650), ease (number, 1.3..4.0), lapses (int, 0..10000),
+//   dueDate (YYYY-MM-DD), lastReviewedAt (empty or ISO timestamp), lastMistake (string, 0..300),
+//   createdAt (ISO timestamp, immutable), updatedAt (ISO timestamp).
+// - Collection /mistakeLogs/{logId} (ID: `${uid}_ms_${ts}_${rand}`, matching ^[a-zA-Z0-9_-]{1,200}$)
+//   Fields: id (string, immutable, == logId), uid (string, immutable, == request.auth.uid),
+//   repertoireId (string, immutable, owned parent in /repertoires), repertoireName (string, 1..80),
+//   lineTitle (string, 1..120), cardId (string, starts with `${repertoireId}__`), fenKey (string, 10..100),
+//   fen (string, 10..120), side ('white' | 'black'), playedSan (string, 1..20), playedUci (string, 4..10),
+//   expectedSan (string, 1..20), expectedUci (string, 4..10), cpLoss (int, 0..20000),
+//   verdict ('Blunder' | 'Mistake' | 'Inaccuracy' | 'Playable Alternative' | 'Best'),
+//   refutationSan (string, 0..120), note (string, 0..500), createdAt (ISO timestamp).
 //
 // Access Matrix:
 // - /users/{userId}: get/delete -> owner only; list -> denied; create -> owner (uid == userId, valid schema);
 //   update -> owner (valid schema, uid & createdAt immutable).
 // - /users_private/{userId}: get/delete -> owner only; list -> denied; create -> owner (uid == userId, valid schema);
 //   update -> owner (valid schema, uid immutable).
+// - /repertoires/{repertoireId}: get/list/delete -> owner (uid == request.auth.uid);
+//   create -> owner (uid == request.auth.uid, id == repertoireId, id starts with `${uid}_`, valid schema);
+//   update -> owner (valid schema, id/uid/side/sourceKey/createdAt immutable).
+// - /reviewCards/{cardId}: get/list/delete -> owner (uid == request.auth.uid);
+//   create -> owner (uid == request.auth.uid, id == cardId, id starts with `${repertoireId}__`, owned parent, valid schema);
+//   update -> owner (valid schema, id/uid/repertoireId/fenKey/side/createdAt immutable).
+// - /mistakeLogs/{logId}: get/list/delete -> owner (uid == request.auth.uid);
+//   create -> owner (uid == request.auth.uid, id == logId, id starts with `${uid}_`, cardId starts with `${repertoireId}__`, owned parent, valid schema);
+//   update -> denied (immutable log entries).
 // - All other paths: denied by default.
 
 service cloud.firestore {
@@ -36,6 +67,35 @@ service cloud.firestore {
 
     function areImmutableFieldsUnchanged(fields) {
       return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isIsoDate(val) {
+      return val is string
+        && val.size() == 10
+        && val.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function isIsoTimestamp(val) {
+      return val is string
+        && val.size() >= 19
+        && val.size() <= 40
+        && val.matches('^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}([.]\\d{1,9})?(Z|[+-]\\d{2}:\\d{2})$');
+    }
+
+    function hasPrefix(value, prefix) {
+      return value is string
+        && prefix is string
+        && value.size() > prefix.size()
+        && value[0:prefix.size()] == prefix;
+    }
+
+    function repertoireOwnedByCaller(repertoireId) {
+      return repertoireId is string
+        && repertoireId.size() >= 1
+        && repertoireId.size() <= 160
+        && repertoireId.matches('^[a-zA-Z0-9_-]{1,160}$')
+        && exists(/databases/$(database)/documents/repertoires/$(repertoireId))
+        && get(/databases/$(database)/documents/repertoires/$(repertoireId)).data.uid == request.auth.uid;
     }
 
     function isValidUserProfile(data) {
@@ -65,14 +125,14 @@ service cloud.firestore {
         ])
         && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128
         && data.nickname is string && data.nickname.size() >= 1 && data.nickname.size() <= 40
-        && data.targetElo is number && data.targetElo >= 400 && data.targetElo <= 3500
+        && data.targetElo is int && data.targetElo >= 400 && data.targetElo <= 3500
         && data.chessComUsername is string && data.chessComUsername.size() <= 40
         && data.lichessUsername is string && data.lichessUsername.size() <= 40
         && data.preferredModel is string && data.preferredModel.size() >= 3 && data.preferredModel.size() <= 80
         && data.boardTheme is string && data.boardTheme in ['green', 'slate', 'wood']
         && data.hasGeminiKey is bool
-        && data.createdAt is string && data.createdAt.size() >= 1 && data.createdAt.size() <= 40
-        && data.updatedAt is string && data.updatedAt.size() >= 1 && data.updatedAt.size() <= 40;
+        && isIsoTimestamp(data.createdAt)
+        && isIsoTimestamp(data.updatedAt);
     }
 
     function isValidUserPrivate(data) {
@@ -80,7 +140,167 @@ service cloud.firestore {
         && hasOnlyAllowedFields(['uid', 'geminiApiKey', 'updatedAt'])
         && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128
         && data.geminiApiKey is string && data.geminiApiKey.size() <= 300
-        && data.updatedAt is string && data.updatedAt.size() >= 1 && data.updatedAt.size() <= 40;
+        && isIsoTimestamp(data.updatedAt);
+    }
+
+    function isValidRepertoire(data) {
+      return hasRequiredFields([
+          'id',
+          'uid',
+          'name',
+          'side',
+          'description',
+          'sourceKey',
+          'lineCount',
+          'positionCount',
+          'linesJson',
+          'alternativesJson',
+          'createdAt',
+          'updatedAt'
+        ])
+        && hasOnlyAllowedFields([
+          'id',
+          'uid',
+          'name',
+          'side',
+          'description',
+          'sourceKey',
+          'lineCount',
+          'positionCount',
+          'linesJson',
+          'alternativesJson',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.id is string && data.id.matches('^[a-zA-Z0-9_-]{1,160}$')
+        && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.side is string && data.side in ['white', 'black']
+        && data.description is string && data.description.size() <= 400
+        && data.sourceKey is string && data.sourceKey.size() >= 1 && data.sourceKey.size() <= 60
+        && data.lineCount is int && data.lineCount >= 0 && data.lineCount <= 100
+        && data.positionCount is int && data.positionCount >= 0 && data.positionCount <= 1000
+        && data.linesJson is string && data.linesJson.size() >= 2 && data.linesJson.size() <= 120000
+        && data.alternativesJson is string && data.alternativesJson.size() >= 2 && data.alternativesJson.size() <= 40000
+        && isIsoTimestamp(data.createdAt)
+        && isIsoTimestamp(data.updatedAt);
+    }
+
+    function isValidReviewCard(data) {
+      return hasRequiredFields([
+          'id',
+          'uid',
+          'repertoireId',
+          'fenKey',
+          'fen',
+          'side',
+          'status',
+          'reps',
+          'intervalDays',
+          'ease',
+          'lapses',
+          'dueDate',
+          'lastReviewedAt',
+          'lastMistake',
+          'createdAt',
+          'updatedAt'
+        ])
+        && hasOnlyAllowedFields([
+          'id',
+          'uid',
+          'repertoireId',
+          'fenKey',
+          'fen',
+          'side',
+          'status',
+          'reps',
+          'intervalDays',
+          'ease',
+          'lapses',
+          'dueDate',
+          'lastReviewedAt',
+          'lastMistake',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.id is string && data.id.matches('^[a-zA-Z0-9_-]{1,200}$')
+        && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128
+        && data.repertoireId is string && data.repertoireId.matches('^[a-zA-Z0-9_-]{1,160}$')
+        && data.fenKey is string && data.fenKey.size() >= 10 && data.fenKey.size() <= 100
+        && data.fen is string && data.fen.size() >= 10 && data.fen.size() <= 120
+        && data.side is string && data.side in ['white', 'black']
+        && data.status is string && data.status in ['new', 'learning', 'relearning', 'review']
+        && data.reps is int && data.reps >= 0 && data.reps <= 10000
+        && data.intervalDays is int && data.intervalDays >= 0 && data.intervalDays <= 3650
+        && data.ease is number && data.ease >= 1.3 && data.ease <= 4.0
+        && data.lapses is int && data.lapses >= 0 && data.lapses <= 10000
+        && isIsoDate(data.dueDate)
+        && data.lastReviewedAt is string && (data.lastReviewedAt == '' || isIsoTimestamp(data.lastReviewedAt))
+        && data.lastMistake is string && data.lastMistake.size() <= 300
+        && isIsoTimestamp(data.createdAt)
+        && isIsoTimestamp(data.updatedAt);
+    }
+
+    function isValidMistakeLog(data) {
+      return hasRequiredFields([
+          'id',
+          'uid',
+          'repertoireId',
+          'repertoireName',
+          'lineTitle',
+          'cardId',
+          'fenKey',
+          'fen',
+          'side',
+          'playedSan',
+          'playedUci',
+          'expectedSan',
+          'expectedUci',
+          'cpLoss',
+          'verdict',
+          'refutationSan',
+          'note',
+          'createdAt'
+        ])
+        && hasOnlyAllowedFields([
+          'id',
+          'uid',
+          'repertoireId',
+          'repertoireName',
+          'lineTitle',
+          'cardId',
+          'fenKey',
+          'fen',
+          'side',
+          'playedSan',
+          'playedUci',
+          'expectedSan',
+          'expectedUci',
+          'cpLoss',
+          'verdict',
+          'refutationSan',
+          'note',
+          'createdAt'
+        ])
+        && data.id is string && data.id.matches('^[a-zA-Z0-9_-]{1,200}$')
+        && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128
+        && data.repertoireId is string && data.repertoireId.matches('^[a-zA-Z0-9_-]{1,160}$')
+        && data.repertoireName is string && data.repertoireName.size() >= 1 && data.repertoireName.size() <= 80
+        && data.lineTitle is string && data.lineTitle.size() >= 1 && data.lineTitle.size() <= 120
+        && data.cardId is string && data.cardId.matches('^[a-zA-Z0-9_-]{1,200}$')
+        && hasPrefix(data.cardId, data.repertoireId + '__')
+        && data.fenKey is string && data.fenKey.size() >= 10 && data.fenKey.size() <= 100
+        && data.fen is string && data.fen.size() >= 10 && data.fen.size() <= 120
+        && data.side is string && data.side in ['white', 'black']
+        && data.playedSan is string && data.playedSan.size() >= 1 && data.playedSan.size() <= 20
+        && data.playedUci is string && data.playedUci.size() >= 4 && data.playedUci.size() <= 10
+        && data.expectedSan is string && data.expectedSan.size() >= 1 && data.expectedSan.size() <= 20
+        && data.expectedUci is string && data.expectedUci.size() >= 4 && data.expectedUci.size() <= 10
+        && data.cpLoss is int && data.cpLoss >= 0 && data.cpLoss <= 20000
+        && data.verdict is string && data.verdict in ['Blunder', 'Mistake', 'Inaccuracy', 'Playable Alternative', 'Best']
+        && data.refutationSan is string && data.refutationSan.size() <= 120
+        && data.note is string && data.note.size() <= 500
+        && isIsoTimestamp(data.createdAt);
     }
 
     match /users/{userId} {
@@ -103,6 +323,50 @@ service cloud.firestore {
       allow update: if isOwner(userId)
         && isValidUserPrivate(request.resource.data)
         && areImmutableFieldsUnchanged(['uid']);
+    }
+
+    match /repertoires/{repertoireId} {
+      allow get: if isAuthenticated() && resource != null && resource.data.uid == request.auth.uid;
+      allow list: if isAuthenticated() && resource.data.uid == request.auth.uid;
+      allow create: if isAuthenticated()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.id == repertoireId
+        && hasPrefix(repertoireId, request.auth.uid + '_')
+        && isValidRepertoire(request.resource.data);
+      allow update: if isAuthenticated()
+        && resource.data.uid == request.auth.uid
+        && isValidRepertoire(request.resource.data)
+        && areImmutableFieldsUnchanged(['id', 'uid', 'side', 'sourceKey', 'createdAt']);
+      allow delete: if isAuthenticated() && resource.data.uid == request.auth.uid;
+    }
+
+    match /reviewCards/{cardId} {
+      allow get: if isAuthenticated() && resource != null && resource.data.uid == request.auth.uid;
+      allow list: if isAuthenticated() && resource.data.uid == request.auth.uid;
+      allow create: if isAuthenticated()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.id == cardId
+        && hasPrefix(cardId, request.resource.data.repertoireId + '__')
+        && repertoireOwnedByCaller(request.resource.data.repertoireId)
+        && isValidReviewCard(request.resource.data);
+      allow update: if isAuthenticated()
+        && resource.data.uid == request.auth.uid
+        && isValidReviewCard(request.resource.data)
+        && areImmutableFieldsUnchanged(['id', 'uid', 'repertoireId', 'fenKey', 'side', 'createdAt']);
+      allow delete: if isAuthenticated() && resource.data.uid == request.auth.uid;
+    }
+
+    match /mistakeLogs/{logId} {
+      allow get: if isAuthenticated() && resource != null && resource.data.uid == request.auth.uid;
+      allow list: if isAuthenticated() && resource.data.uid == request.auth.uid;
+      allow create: if isAuthenticated()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.id == logId
+        && hasPrefix(logId, request.auth.uid + '_')
+        && repertoireOwnedByCaller(request.resource.data.repertoireId)
+        && isValidMistakeLog(request.resource.data);
+      allow update: if false;
+      allow delete: if isAuthenticated() && resource.data.uid == request.auth.uid;
     }
 
     match /{document=**} {

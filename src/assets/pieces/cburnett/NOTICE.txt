@@ -1,0 +1,6 @@
+cburnett Chess Pieces
+======================
+Author: Colin M.L. Burnett
+Source: https://github.com/lichess-org/lila/tree/master/public/piece/cburnett
+License: Multi-licensed under CC-BY-SA-3.0 and GPLv2+
+Files: Unmodified SVG piece artwork (wK, wQ, wR, wB, wN, wP, bK, bQ, bR, bB, bN, bP).

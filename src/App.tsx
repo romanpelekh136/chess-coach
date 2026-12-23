@@ -58,7 +58,7 @@ function defaultProfile(uid: string, nickname: string): UserProfile {
   return {
     uid,
     nickname: nickname.slice(0, 40) || 'Player',
-    targetElo: 1350,
+    targetElo: 1200,
     chessComUsername: '',
     lichessUsername: '',
     preferredModel: 'gemini-3.8-flash',

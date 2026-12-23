@@ -86,7 +86,7 @@ export function SettingsModal({ open, onClose, profile, geminiApiKey, signedIn, 
     setSaving(true);
     setStatusMsg(null);
     try {
-      const eloNum = Math.max(400, Math.min(3500, Number.parseInt(targetElo, 10) || 1350));
+      const eloNum = Math.max(400, Math.min(3500, Number.parseInt(targetElo, 10) || 1200));
       await onSave(
         {
           nickname: nickname.trim() || 'Player',
@@ -135,7 +135,7 @@ export function SettingsModal({ open, onClose, profile, geminiApiKey, signedIn, 
                 value={nickname}
                 onChange={(e) => setNickname(e.target.value)}
                 maxLength={40}
-                placeholder="e.g. 9ta1ls"
+                placeholder="Your name"
                 className="w-full rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm focus:outline-none focus:border-[var(--accent)]"
               />
             </label>
@@ -156,7 +156,7 @@ export function SettingsModal({ open, onClose, profile, geminiApiKey, signedIn, 
                 value={chessComUsername}
                 onChange={(e) => setChessComUsername(e.target.value)}
                 maxLength={40}
-                placeholder="9ta1ls"
+                placeholder="optional"
                 className="w-full rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm focus:outline-none focus:border-[var(--accent)]"
               />
             </label>

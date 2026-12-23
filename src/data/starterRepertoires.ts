@@ -597,7 +597,7 @@ export const STARTER_REPERTOIRES: StarterRepertoireTemplate[] = [
             actor: 'opponent',
             uci: 'c1h6',
             san: 'Bxh6',
-            why: 'Super common at 1350! White tries to double your h-pawns, forgetting what their c1 bishop was guarding...',
+            why: 'Super common at club level! White tries to double your h-pawns, forgetting what their c1 bishop was guarding...',
           },
           {
             actor: 'player',

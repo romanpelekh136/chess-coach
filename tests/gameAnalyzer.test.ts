@@ -62,7 +62,7 @@ describe('parsePgnGame', () => {
 [Site "Chess.com"]
 [UTCDate "2026.12.20"]
 [UTCTime "14:22:05"]
-[White "9ta1ls"]
+[White "SampleWhite"]
 [Black "RivalPlayer"]
 [Result "1-0"]
 [WhiteElo "1355"]
@@ -73,8 +73,8 @@ describe('parsePgnGame', () => {
 
 1. d4 {[%clk 0:09:58]} 1... d5 {[%clk 0:09:57]} 2. Nf3 {[%clk 0:09:55]} 2... Nf6 {[%clk 0:09:54]} 1-0`;
 
-    const parsed = parsePgnGame(pgn, { preferredUsernames: ['9ta1ls'] });
-    expect(parsed.white).toBe('9ta1ls');
+    const parsed = parsePgnGame(pgn, { preferredUsernames: ['SampleWhite'] });
+    expect(parsed.white).toBe('SampleWhite');
     expect(parsed.black).toBe('RivalPlayer');
     expect(parsed.whiteRating).toBe(1355);
     expect(parsed.blackRating).toBe(1340);

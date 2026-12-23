@@ -2,83 +2,47 @@ import { useMemo, useRef, useState, type PointerEvent } from 'react';
 import { Chess } from 'chess.js';
 import type { BoardArrow, BoardTheme, MoveClassification, SquareHighlight } from '../types';
 import { CLASSIFICATION_META } from '../engine/accuracy';
+import wP from '../assets/pieces/cburnett/wP.svg';
+import wN from '../assets/pieces/cburnett/wN.svg';
+import wB from '../assets/pieces/cburnett/wB.svg';
+import wR from '../assets/pieces/cburnett/wR.svg';
+import wQ from '../assets/pieces/cburnett/wQ.svg';
+import wK from '../assets/pieces/cburnett/wK.svg';
+import bP from '../assets/pieces/cburnett/bP.svg';
+import bN from '../assets/pieces/cburnett/bN.svg';
+import bB from '../assets/pieces/cburnett/bB.svg';
+import bR from '../assets/pieces/cburnett/bR.svg';
+import bQ from '../assets/pieces/cburnett/bQ.svg';
+import bK from '../assets/pieces/cburnett/bK.svg';
 
 const FILES = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
 
-function PieceSvg({ code }: { code: string }) {
-  const isWhite = code === code.toUpperCase();
-  const type = code.toUpperCase();
-  const fill = isWhite ? '#ffffff' : '#1b1917';
-  const stroke = '#1b1917';
-  const detail = isWhite ? '#1b1917' : '#f1f5f9';
-  const sw = isWhite ? 1.8 : 1.5;
+const PIECE_SRC: Record<string, string> = {
+  P: wP,
+  N: wN,
+  B: wB,
+  R: wR,
+  Q: wQ,
+  K: wK,
+  p: bP,
+  n: bN,
+  b: bB,
+  r: bR,
+  q: bQ,
+  k: bK,
+};
 
+function PieceSvg({ code }: { code: string }) {
+  const src = PIECE_SRC[code];
+  if (!src) return null;
   return (
-    <svg viewBox="0 0 45 45" className="w-[90%] h-[90%] block pointer-events-none select-none" aria-hidden="true">
-      {type === 'P' && (
-        <g fill={fill} stroke={stroke} strokeWidth={sw} strokeLinecap="round" strokeLinejoin="round">
-          <circle cx="22.5" cy="13" r="4.8" />
-          <path d="M16.5 19.5 c1.5 -1.4 10.5 -1.4 12 0 c-2 3.5 -1.5 8 3 12.5 c1.2 1.2 1.5 2.4 1.5 4.2 H12 c0 -1.8 0.3 -3 1.5 -4.2 c4.5 -4.5 5 -9 3 -12.5 z" />
-          <rect x="11" y="36.2" width="23" height="3.6" rx="1.5" />
-          {!isWhite && <path d="M14.5 36.2 H30.5" stroke={detail} strokeWidth="1.2" fill="none" />}
-        </g>
-      )}
-      {type === 'R' && (
-        <g fill={fill} stroke={stroke} strokeWidth={sw} strokeLinecap="round" strokeLinejoin="round">
-          <path d="M12 17 V9.5 h4.5 v3.5 h4 V9.5 h4 v3.5 h4 V9.5 h4.5 V17 Z" />
-          <path d="M12 17 l3 2.5 h15 l3 -2.5 Z" />
-          <rect x="15" y="19.5" width="15" height="14" />
-          <path d="M13.5 36 l1.5 -2.5 h15 l1.5 2.5 Z" />
-          <rect x="11" y="36" width="23" height="3.8" rx="1" />
-          {!isWhite && (
-            <path d="M13 17 H32 M15.5 19.5 H29.5 M15.5 33.5 H29.5 M13.5 36 H31.5" stroke={detail} strokeWidth="1.2" fill="none" />
-          )}
-        </g>
-      )}
-      {type === 'N' && (
-        <g fill={fill} stroke={stroke} strokeWidth={sw} strokeLinecap="round" strokeLinejoin="round">
-          <path d="M14.5 36 C15 29 19 25 21 23 C18 24 15.5 25.5 13 24.5 C11 23.8 10.5 21.5 11.5 19.5 C13 16.5 16.5 13.5 19.5 11.5 L20 7.5 L24 10 C28.5 10.5 32.5 13.5 34 19 C35.5 24.5 34.5 31 32 36 Z" />
-          <rect x="11" y="36" width="23" height="3.8" rx="1.2" />
-          <circle cx="18.2" cy="16" r="1.4" fill={detail} stroke="none" />
-          {!isWhite && (
-            <path d="M25.5 12.8 C29.8 15 31.8 20.5 30.8 30 M14 36 H31" stroke={detail} strokeWidth="1.3" fill="none" />
-          )}
-        </g>
-      )}
-      {type === 'B' && (
-        <g fill={fill} stroke={stroke} strokeWidth={sw} strokeLinecap="round" strokeLinejoin="round">
-          <circle cx="22.5" cy="9.2" r="2.6" />
-          <path d="M16 33 C13 28 13.5 20.5 22.5 12.2 C31.5 20.5 32 28 29 33 Z" />
-          <path d="M14 36 C16 33.5 29 33.5 31 36 Z" />
-          <rect x="11" y="36" width="23" height="3.8" rx="1.2" />
-          <path d="M22.5 19 V26 M19 22.5 H26" stroke={detail} strokeWidth="1.8" fill="none" />
-          {!isWhite && <path d="M16 33 H29 M14 36 H31" stroke={detail} strokeWidth="1.2" fill="none" />}
-        </g>
-      )}
-      {type === 'Q' && (
-        <g fill={fill} stroke={stroke} strokeWidth={sw} strokeLinecap="round" strokeLinejoin="round">
-          <circle cx="8" cy="13.5" r="2.2" />
-          <circle cx="14.5" cy="10" r="2.2" />
-          <circle cx="22.5" cy="8.5" r="2.2" />
-          <circle cx="30.5" cy="10" r="2.2" />
-          <circle cx="37" cy="13.5" r="2.2" />
-          <path d="M11.5 35.8 L8.5 15.2 L15 24 L15 12.2 L20 23.5 L22.5 10.7 L25 23.5 L30 12.2 L30 24 L36.5 15.2 L33.5 35.8 Z" />
-          <rect x="11" y="35.8" width="23" height="4" rx="1.2" />
-          {!isWhite && <path d="M13 33.2 Q22.5 31.2 32 33.2 M13 36 H32" stroke={detail} strokeWidth="1.2" fill="none" />}
-        </g>
-      )}
-      {type === 'K' && (
-        <g fill={fill} stroke={stroke} strokeWidth={sw} strokeLinecap="round" strokeLinejoin="round">
-          <path d="M22.5 12.5 V5.5 M19 8.5 H26" stroke={stroke} strokeWidth="2.4" fill="none" />
-          <path d="M13 35.8 C9.5 28.5 8 20.5 12 16.5 C15 13.5 20.5 15.5 22.5 21 C24.5 15.5 30 13.5 33 16.5 C37 20.5 35.5 28.5 32 35.8 Z" />
-          <path d="M22.5 24.5 C22.5 24.5 26 17.8 24.8 14.8 C24.1 13.3 20.9 13.3 20.2 14.8 C19 17.8 22.5 24.5 22.5 24.5 Z" />
-          <rect x="11.5" y="35.8" width="22" height="4" rx="1.2" />
-          {!isWhite && (
-            <path d="M14 33 Q22.5 30.8 31 33 M13.5 36 H31.5 M22.5 21 V32" stroke={detail} strokeWidth="1.2" fill="none" />
-          )}
-        </g>
-      )}
-    </svg>
+    <img
+      src={src}
+      alt=""
+      aria-hidden="true"
+      draggable={false}
+      className="w-[90%] h-[90%] object-contain block pointer-events-none select-none drop-shadow-[0_1px_1.5px_rgba(0,0,0,0.22)]"
+    />
   );
 }
 

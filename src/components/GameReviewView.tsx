@@ -1192,7 +1192,7 @@ export function GameReviewView({
               type="text"
               value={ccUser}
               onChange={(e) => setCcUser(e.target.value)}
-              placeholder="Chess.com username (e.g. 9ta1ls)"
+              placeholder="Chess.com username"
               className="flex-1 min-w-0 rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-xs text-[var(--fg)] focus:outline-none focus:border-[var(--accent)]"
             />
             <button
